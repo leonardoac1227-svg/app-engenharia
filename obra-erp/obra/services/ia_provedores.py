@@ -249,10 +249,22 @@ def _gemini_modelo(modelo: str, sistema: str, partes: list, esquema: dict | None
     return "".join(p.get("text", "") for p in partes_resposta if not p.get("thought")).strip()
 
 
+def rotulo_arquivo(arquivo: dict, posicao: int) -> str:
+    """O número que a IA usa em "anexos", escrito logo antes do arquivo.
+
+    Fotos do Telegram se chamam todas "foto.jpg": sem o número junto, a IA
+    contava as imagens e às vezes ligava a nota de uma loja ao lançamento de outra.
+    """
+    return f"[Arquivo {arquivo.get('indice', posicao)}: {arquivo.get('nome') or 'sem nome'}]"
+
+
 def _chamar_gemini(sistema: str, texto: str, arquivos: list[dict], esquema: dict | None,
                    max_tokens: int) -> str:
-    partes = [{"inlineData": {"mimeType": a["mime"], "data": base64.b64encode(a["dados"]).decode("ascii")}}
-              for a in arquivos if a["mime"] in MIME_GEMINI]
+    partes = []
+    for i, a in enumerate(arquivos):
+        if a["mime"] in MIME_GEMINI:
+            partes.append({"text": rotulo_arquivo(a, i)})
+            partes.append({"inlineData": {"mimeType": a["mime"], "data": base64.b64encode(a["dados"]).decode("ascii")}})
     partes.append({"text": texto})
 
     modelos = modelos_gemini()
@@ -324,8 +336,10 @@ def le_todos(provedor: str, arquivos: list[dict]) -> bool:
 def _chamar_anthropic(sistema: str, texto: str, arquivos: list[dict], esquema: dict | None,
                       max_tokens: int) -> str:
     conteudo = []
-    for a in arquivos:
+    for i, a in enumerate(arquivos):
         dados = base64.standard_b64encode(a["dados"]).decode("ascii")
+        if a["mime"] == "application/pdf" or a["mime"] in MIME_CLAUDE_IMAGEM:
+            conteudo.append({"type": "text", "text": rotulo_arquivo(a, i)})
         if a["mime"] == "application/pdf":
             conteudo.append({"type": "document",
                              "source": {"type": "base64", "media_type": "application/pdf", "data": dados}})

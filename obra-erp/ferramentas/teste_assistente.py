@@ -343,7 +343,7 @@ ip.gerar('s', 't', [], {'type': 'object'}, pensar='minimo')
 ok(len(pedidos) == n + 1, 'parâmetro aceito fica guardado')
 pedidos.clear(); comportamento = {}
 ip.gerar('s', 't', [{'nome': 'f.png', 'mime': 'image/png', 'dados': b'x'}], None)
-ok(pedidos[0][1]['contents'][0]['parts'][0]['inlineData']['mimeType'] == 'image/png', 'imagem vai em base64')
+ok(pedidos[0][1]['contents'][0]['parts'][1]['inlineData']['mimeType'] == 'image/png', 'imagem vai em base64')
 r = ip.testar()
 ok([x['modelo'] for x in r] == ['lite', 'flash'] and all(x['ok'] for x in r), 'teste mede cada modelo', r)
 
@@ -406,7 +406,7 @@ res, fonte = ip.gerar('s', 't', [{'nome': 'n.pdf', 'mime': 'application/pdf', 'd
 ok(res == {'ok': True} and capturado['model'] == 'claude-opus-5-5' and capturado['fallbacks'] == 'default',
    'Claude Opus: com reserva do servidor')
 ok('format' not in capturado['output_config'] and 'temperature' not in capturado
-   and capturado['messages'][0]['content'][0]['type'] == 'document', 'Claude: JSON pelo prompt, PDF como documento')
+   and capturado['messages'][0]['content'][1]['type'] == 'document', 'Claude: JSON pelo prompt, PDF como documento')
 try:
     ip.gerar('s', 't', [{'nome': 'a.ogg', 'mime': 'audio/ogg', 'dados': b'x'}], None); ok(False, 'áudio sem Gemini')
 except ip.IaIndisponivel as erro:

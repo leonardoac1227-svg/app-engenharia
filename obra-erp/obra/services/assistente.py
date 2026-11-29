@@ -921,7 +921,7 @@ def interpretar(obras: list[dict], mensagem: str, referencia: str | None, arquiv
     liberar_leitura()
     bruto, fonte = ia_provedores.gerar(
         sistema, pedido,
-        [a for a in arquivos if not eh_audio(a)], ESQUEMA,
+        [{**a, "indice": i} for i, a in enumerate(arquivos) if not eh_audio(a)], ESQUEMA,
         max_tokens=8192, pensar="baixo", prazo=prazo - (time.monotonic() - inicio))
     bruto = bruto if isinstance(bruto, dict) else {}
     acoes_brutas = [a for a in (bruto.get("acoes") or []) if isinstance(a, dict)]
@@ -978,6 +978,7 @@ def interpretar(obras: list[dict], mensagem: str, referencia: str | None, arquiv
         resultado["avisos"] += avisos
 
     _garantir_anexos(resultado["acoes"], arquivos)
+    _conferir_anexos(resultado, arquivos, prazo - (time.monotonic() - inicio))
     usados = {i for a in resultado["acoes"] for i in a["dados"].get("anexos", [])}
     for i, a in enumerate(arquivos):
         if i not in usados and not a["mime"].startswith("audio/") and not resultado["precisa_obra"]:
@@ -986,6 +987,83 @@ def interpretar(obras: list[dict], mensagem: str, referencia: str | None, arquiv
         resultado["resposta"] = "Preparei os lançamentos abaixo." if resultado["acoes"] else \
             "Não encontrei nada para lançar."
     return resultado
+
+
+PROMPT_LEITURA = """Para cada arquivo, leia o documento e diga o fornecedor (quem vendeu ou recebe), o valor TOTAL a
+pagar e o número (pedido, NF ou documento). Use o número escrito antes de cada arquivo ("[Arquivo 2: ...]").
+Foto que não é documento: total 0. Responda só com JSON: {"arquivos": [{"indice": 0, "fornecedor": "", "total": 0, "numero": ""}]}"""
+_ESQUEMA_LEITURA = {"type": "object", "properties": {"arquivos": {"type": "array", "items": {
+    "type": "object", "properties": {"indice": {"type": "integer"}, "fornecedor": {"type": "string"},
+                                     "total": {"type": "number"}, "numero": {"type": "string"}}}}}}
+
+
+def _documentos(arquivos: list[dict]) -> list[int]:
+    return [i for i, a in enumerate(arquivos) if not eh_audio(a)]
+
+
+def _anexos_suspeitos(acoes: list[dict], arquivos: list[dict]) -> bool:
+    """Vale conferir quando mais de um lançamento divide os arquivos da mensagem.
+
+    Sinais de troca: o mesmo arquivo em dois lançamentos com outro arquivo sobrando,
+    ou vários lançamentos com vários documentos (a IA pode ter ligado um ao outro).
+    """
+    despesas = [a for a in acoes if a["tipo"] == "despesa" and a["dados"].get("anexos")]
+    return len(despesas) >= 2 and len(_documentos(arquivos)) >= 2
+
+
+def _conferir_anexos(resultado: dict, arquivos: list[dict], prazo: float) -> None:
+    """Confere se cada nota está no lançamento dela, pelo valor lido de cada arquivo.
+
+    Só troca quando o valor não bate com nenhum arquivo do lançamento e bate com
+    exatamente um outro arquivo. Sem resposta da IA, fica como estava.
+    """
+    acoes = resultado["acoes"]
+    if not _anexos_suspeitos(acoes, arquivos) or prazo < 15:
+        return
+    docs = _documentos(arquivos)
+    try:
+        bruto, _ = ia_provedores.gerar(PROMPT_LEITURA, "Leia cada arquivo.",
+                                       [{**arquivos[i], "indice": i} for i in docs], _ESQUEMA_LEITURA,
+                                       max_tokens=2048, pensar="minimo", prazo=min(prazo, 60))
+    except Exception as erro:  # noqa: BLE001 — a conferência nunca impede o lançamento
+        log.warning("Conferência dos anexos não rodou: %s", erro)
+        return
+    lidos = {}
+    for item in (bruto or {}).get("arquivos") or [] if isinstance(bruto, dict) else []:
+        i = catalogo.inteiro(item.get("indice"))
+        if i in docs:
+            lidos[i] = {"total": catalogo.valor(item.get("total")),
+                        "fornecedor": catalogo.sem_acento(str(item.get("fornecedor") or ""))}
+    despesas = [a for a in acoes if a["tipo"] == "despesa" and a["dados"].get("valor")]
+
+    def bate(i, acao):
+        return i in lidos and lidos[i]["total"] and abs(lidos[i]["total"] - acao["dados"]["valor"]) < 0.015
+
+    trocas = []
+    for acao in despesas:
+        atuais = acao["dados"].get("anexos") or []
+        if not atuais or any(bate(i, acao) for i in atuais):
+            continue
+        certos = [i for i in docs if bate(i, acao)]
+        if len(certos) == 1 and sum(bate(certos[0], outra) for outra in despesas) == 1:
+            errado = [i for i in atuais if i in lidos and lidos[i]["total"]]
+            novo = [certos[0]] + [i for i in atuais if i not in errado and i != certos[0]]
+            trocas.append((acao, novo))
+    for acao, novo in trocas:
+        log.warning("Anexo trocado corrigido: %s → arquivos %s", acao["descricao"][:80], novo)
+        acao["dados"]["anexos"] = novo
+        _pedido_do_arquivo(acao, arquivos)
+        acao["descricao"] = catalogo.descrever(acao)
+
+
+
+def _pedido_do_arquivo(acao: dict, arquivos: list[dict]) -> None:
+    """Arquivo ligado depois da conferência: o pedido do nome dele ("PED_3334_...pdf") vira o número."""
+    if acao["tipo"] != "despesa" or str(acao["dados"].get("numero_nota") or "").upper().startswith("PED "):
+        return
+    pedido = catalogo.pedido_no_nome(arquivos[i]["nome"] for i in acao["dados"]["anexos"] if i < len(arquivos))
+    if pedido:
+        acao["dados"]["numero_nota"] = pedido
 
 
 def _garantir_anexos(acoes: list[dict], arquivos: list[dict]) -> None:
@@ -1009,6 +1087,7 @@ def _garantir_anexos(acoes: list[dict], arquivos: list[dict]) -> None:
     for acao, indices in zip(candidatas, partes):
         if indices:
             acao["dados"]["anexos"] = indices
+            _pedido_do_arquivo(acao, arquivos)
             acao["descricao"] = catalogo.descrever(acao)
 
 
