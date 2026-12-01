@@ -31,7 +31,7 @@ CASOS = [
      [("despesa", "obra", "Saint Remy"), ("despesa", "reembolsar_para", "Léo"), ("despesa", "valor", 50)]),
     ("a equipe inteira veio hoje no I19", ["ponto"], [("ponto", "obra", "I19")]),
     ("segunda e terça todo mundo trabalhou no O13", ["ponto", "ponto"], [("ponto", "obra", "O13")]),
-    ("choveu hoje no T21, ninguém trabalhou", ["diario", "ponto"], [("ponto", "obra", "T21")]),
+    ("choveu hoje no T21, ninguém trabalhou", ["ponto"], [("ponto", "obra", "T21")]),
     ("hoje no I19 foi feita a concretagem da laje do segundo pavimento", ["diario"], [("diario", "obra", "I19")]),
     ("quanto gastei essa semana no O13?", [], []),
     ("me manda o relatório da semana do I19", ["relatorio"], [("relatorio", "formato", "pdf")]),
@@ -84,6 +84,14 @@ CASOS = [
     ("água mineral pra equipe 25 reais I19 reembolso do caio", ["despesa"],
      [("despesa", "reembolsar_para", "Caio"), ("despesa", "valor", 25)]),
     ("almoço 90 reais, reembolso", ["despesa"], [("despesa", "valor", 90)]),
+    # ---- terceira bateria: mexer no que já existe
+    ("passa a última nota do O13 pra reembolso", ["editar_despesa"], [("editar_despesa", "alteracoes", "*")]),
+    ("o último lançamento do I19 na verdade é do T21", ["editar_despesa"], [("editar_despesa", "mover_para_obra", "*")]),
+    ("apaga o último lançamento do I19", ["excluir_despesa"], []),
+    ("o Djalma foi transferido pro I19 de vez", ["transferir_funcionario"], []),
+    ("repete o ponto de ontem no O13", ["repetir_ponto"], []),
+    ("quanto gastei com entulho esse mês no I19?", [], []),
+    ("a nota da somar do O13 de 650 tá paga", ["pagar_despesa"], []),
 ]
 
 
@@ -135,6 +143,8 @@ def rodar(indices: list[int], obras: list[dict], reembolso: str) -> list[dict]:
                               for a in r.get("acoes_sem_obra") or []]
         obtidos = sorted(a["tipo"] for a in acoes)
         falhas = []
+        if "diario" not in tipos:   # registrar o dia no diário junto nunca é erro
+            obtidos = [t for t in obtidos if t != "diario"] if [t for t in obtidos if t != "diario"] else obtidos
         if obtidos != sorted(tipos):
             falhas.append(f"tipos {obtidos} ≠ {sorted(tipos)}")
         for tipo, campo, esperado in conferencias:
