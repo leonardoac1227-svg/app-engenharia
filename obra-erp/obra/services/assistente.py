@@ -105,6 +105,8 @@ REGRAS GERAIS
 - "obra_id": a obra de que a mensagem trata (pelo nome, apelido, cliente ou endereço citado, pela
   equipe citada, ou pelo endereço impresso num documento). Se não der para saber e houver mais de uma
   obra, use 0.
+- Faltou só a obra: gere a ação mesmo assim, com obra_id 0. O app pergunta a obra com botões; não pergunte em
+  "resposta" e não deixe de gerar a ação.
 - Arquivo sem nenhuma instrução: nota, cupom, boleto ou comprovante vira despesa com o que você leu;
   imagem da obra vira "foto" do dia de referência.
 - Perguntas ("quanto gastei?", "o que vence essa semana?", "quem faltou?"): responda em "resposta"
