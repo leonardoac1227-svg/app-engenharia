@@ -174,6 +174,8 @@ def ativar_webhook(url_base: str) -> str:
     chamar("setMyCommands", commands=[
         {"command": "obra", "description": "Escolher a obra padrão"},
         {"command": "relatorio", "description": "PDF da semana (ou: /relatorio planilha)"},
+        {"command": "planilha", "description": "Planilha de pagamento de todas as obras (/planilha passada)"},
+        {"command": "arquivos", "description": "Pasta zip com notas e fotos da semana (/arquivos passada)"},
         {"command": "teste", "description": "Testar a conexão e a velocidade da IA"},
         {"command": "ajuda", "description": "Como usar o bot"},
     ])

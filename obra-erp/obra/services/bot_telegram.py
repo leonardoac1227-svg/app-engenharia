@@ -40,7 +40,7 @@ from ..db import executar, liberar_leitura, todos, um
 from ..utils import ApiErro, agora_iso, data_br, hoje_iso, moeda, numero, segunda_da_semana
 from . import acoes as catalogo
 from . import assistente, ia_provedores, telegram_api
-from . import reembolso
+from . import pacotes_bot, reembolso
 from .executor_acoes import ErroAcao, Executor, ordenar
 
 log = logging.getLogger(__name__)
@@ -76,10 +76,11 @@ AJUDA = """Sou o assistente da obra e faço tudo que o app faz. Fale do jeito qu
 👷 "Cadastra o Marcos, armador", "o João saiu da obra".
 🏗 "Quero criar uma obra", "entrou uma obra nova": pergunto nome, início, término, cliente e endereço, e cadastro.
 📊 "Me manda o relatório da semana", "quanto gastei essa semana?"
+📑 "Me manda a planilha de pagamento" e "manda a pasta de arquivos" (zip com as notas e fotos de todas as obras); vale "da semana passada".
 
 Pode mandar só a foto: eu analiso sozinho. Se quiser explicar, mande o áudio ou texto logo depois (ou na legenda).
 
-/obra — obra padrão · /relatorio — PDF da semana · /teste — testar a IA · /comparar — comparar as IAs · /ajuda"""
+/obra — obra padrão · /relatorio — PDF da semana · /planilha — pagamentos · /arquivos — pasta zip · /teste — testar a IA · /comparar — comparar as IAs · /ajuda"""
 
 
 # ---------------------------------------------------------------- vínculo
@@ -294,6 +295,15 @@ def tratar_comando(app, chat_id: str, comando: str) -> None:
         _comando_comparar(chat_id, v)
     elif nome == "/relatorio":
         _comando_relatorio(app, chat_id, v, argumento)
+    elif nome in ("/planilha", "/pagamento", "/pagamentos", "/arquivos", "/pasta", "/zip"):
+        if v["papel"] != "gestor":
+            telegram_api.enviar(chat_id, "Somente o gestor baixa a planilha de pagamento e a pasta de arquivos.")
+            return
+        planilha = nome in ("/planilha", "/pagamento", "/pagamentos")
+        resumo = pacotes_bot.enviar(app, chat_id, v["usuario_id"], obras_do_usuario(v["usuario_id"], v["papel"]),
+                                    v["obra_id"] or 0, planilha, not planilha,
+                                    pacotes_bot.data_pedida(argumento, hoje_iso()))
+        _lembrar(chat_id, comando, resumo)
     elif nome == "/desconectar":
         executar("DELETE FROM telegram_chats WHERE chat_id = ?", (chat_id,))
         telegram_api.enviar(chat_id, "Conversa desconectada do app.")
@@ -491,6 +501,14 @@ def _processar_lote(app, chat_id: str, v: dict, texto_msg: str, lote: str, ja_av
         return
 
     linhas = _arquivos_do_lote(lote)
+    # "Me manda a planilha", "manda a pasta zipada": direto, sem IA e sem perguntar a obra.
+    planilha, pasta = pacotes_bot.pedido(texto_msg) if not linhas and v["papel"] == "gestor" else (False, False)
+    if (planilha or pasta) and not _rascunho_obra(v):
+        resumo = pacotes_bot.enviar(app, chat_id, v["usuario_id"], obras, v["obra_id"] or 0, planilha, pasta,
+                                    pacotes_bot.data_pedida(texto_msg, hoje_iso()))
+        _lembrar(chat_id, texto_msg, resumo)
+        _encerrar_lote(lote)
+        return
     liberar_leitura()   # downloads e IA podem levar minutos: não segura tabelas enquanto isso
     if not ja_avisou:
         telegram_api.enviar(chat_id, "⏳ Analisando" + (f" {len(linhas)} arquivo(s)" if linhas else "") + "...")
@@ -619,6 +637,14 @@ def _finalizar(app, chat_id: str, v: dict, resultado: dict, arquivos: list[dict]
         partes.append("\n".join(f"• {a}" for a in resultado["avisos"]))
     telegram_api.enviar(chat_id, "\n\n".join(p for p in partes if p), botoes or None)
     _fazer_na_obra_nova(app, chat_id, v, depois)
+
+
+def _lembrar(chat_id: str, pedido: str, resposta: str) -> None:
+    """Guarda na conversa o que foi pedido e mandado, para a próxima mensagem ter contexto."""
+    v = vinculo(chat_id)
+    if v:
+        _salvar(chat_id, historico=(v["historico"] + [{"papel": "usuario", "texto": pedido},
+                                                      {"papel": "assistente", "texto": resposta}])[-MAX_HISTORICO:])
 
 
 # ---------------------------------------------------------------- obra nova

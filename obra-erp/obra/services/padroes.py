@@ -245,6 +245,34 @@ EXEMPLOS = (
      'editar_despesa: despesa_id = o primeiro de lancamentos_recentes, alteracoes {status_pagamento: Reembolso}'),
     ('"Paguei a nota da Somar do aço"',
      'pagar_despesa: despesa_id da conta em aberto da Somar com aço (contas_em_aberto)'),
+    ('"Essas três são do O13" + [Arquivo 0] cupom do posto, [Arquivo 1] NF da Inova, [Arquivo 2] nota da Somar',
+     'três ações despesa, uma por documento: a do posto com anexos [0], a da Inova com anexos [1], a da Somar com '
+     'anexos [2]. Cada valor e fornecedor vem do arquivo da própria despesa; nunca o mesmo arquivo em duas'),
+    ('"Comprei argamassa na Central, já paguei no PIX" + [Arquivo 0] nota + [Arquivo 1] comprovante do PIX',
+     'UMA despesa: valor da nota, "Central da construção", Pago, anexos [0, 1]. Comprovante da mesma compra não '
+     'vira outra despesa'),
+    ('[Arquivo 0] comprovante de PIX de R$ 391,00 para LOCMAQ, sem texto (LOCMAQ 391,00 está em contas_em_aberto)',
+     'pagar_despesa: despesa_id dessa conta, pago_em = data do comprovante, anexos [0]. Não cria despesa nova'),
+    ('"A nota da Inova de hoje foi 180, não 150"',
+     'editar_despesa: despesa_id da nota da Inova de hoje em lancamentos_recentes, alteracoes {valor: 180}'),
+    ('"Esse último lançamento é do T21"',
+     'editar_despesa: despesa_id = o primeiro de lancamentos_recentes, alteracoes {mover_para_obra: id do T21}'),
+    ('"Divide essa nota meio a meio entre o I19 e o O13" + nota de R$ 80,00',
+     'duas despesas, uma com obra_id do I19 e outra com obra_id do O13, cada uma com 40.00, mesma descrição e '
+     'fornecedor, as duas com anexos [0]'),
+    ('"Disco de corte, 25 conto, no engenheiro, I19"',
+     'despesa: "Disco de corte", "O engenheiro", 25 ("conto", "pila", "pau" = reais), Reembolso'),
+    ('"Mil e duzentos de areia da Somar pro O13, em aberto"',
+     'despesa: "Areia", "Somar", 1200 (valor por extenso vira número: "dois e cinquenta" = 2.50), Em Aberto'),
+    ('"Ademir e Carlos vieram hoje no I19 e comprei 2 sacos de argamassa, 60 reais, reembolso"',
+     'ponto {registros Ademir e Carlos, jornada} + despesa "2 sacos de argamassa", 60, Reembolso'),
+    ('"Quanto eu devo pra Inova?"',
+     'nenhuma ação; resposta com a soma das contas da Inova civil em contas_em_aberto e quantas são'),
+    ('"Isso aqui é só um orçamento, não lança" + orçamento',
+     'nenhuma ação; resposta dizendo que não lançou'),
+    ('"Boleto da LOCMAQ das escoras do O13" + boleto vencendo daqui a 20 dias',
+     'despesa: categoria Locação, "LOCMAQ", valor do documento, vencimento impresso, linha_digitavel, Em Aberto, '
+     'anexos [0]. O app programa para a sexta de pagamento'),
 )
 
 

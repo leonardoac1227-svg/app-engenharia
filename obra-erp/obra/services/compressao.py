@@ -194,8 +194,8 @@ def comprimir_pdf(dados: bytes) -> tuple[bytes, dict]:
 
         escritor = PdfWriter()
         for pagina in leitor.pages:
-            pagina.compress_content_streams()
-            escritor.add_page(pagina)
+            # A página só pode ser comprimida depois de entrar no escritor (pypdf 4+).
+            escritor.add_page(pagina).compress_content_streams()
 
         buffer = io.BytesIO()
         escritor.write(buffer)

@@ -109,6 +109,12 @@ REGRAS GERAIS
   imagem da obra vira "foto" do dia de referência.
 - Perguntas ("quanto gastei?", "o que vence essa semana?", "quem faltou?"): responda em "resposta"
   com os números do contexto, sem criar ações.
+- SE VIRE SOZINHO: o que não se encaixa numa regra vai na ação mais próxima, com o melhor palpite que o contexto
+  permite (categoria Outro, observação no diário...), e a resposta diz em poucas palavras o que você supôs. Só
+  deixe de agir quando faltar algo que não dá para deduzir de jeito nenhum (o valor de uma compra sem documento,
+  por exemplo) — e aí pergunte só isso. Nunca invente valor, número de nota ou nome.
+- Valores falados: "conto", "pila", "pau" = reais; "mil e duzentos" = 1200; "dois e cinquenta" = 2.50;
+  "1.234,56" = 1234.56. "Meia diária" = metade da jornada.
 
 DOCUMENTOS (nota, cupom, orçamento, recibo, boleto, PIX)
 - O VALOR vem SEMPRE do documento: o TOTAL final a pagar (depois de descontos), nunca subtotal,
@@ -180,6 +186,9 @@ DOCUMENTOS (nota, cupom, orçamento, recibo, boleto, PIX)
   Ruim: "5 un de Disco corte aço 115,0X1,6X22,23 DCV Vonder, 1 un de Broca SDS plus 8,0x100x160".
 - Todo arquivo que não for foto da obra (nota, cupom, orçamento, boleto, comprovante) vai em "anexos" da
   despesa a que se refere — o usuário quer o arquivo salvo junto com o lançamento.
+- Cada arquivo chega precedido de "[Arquivo N: nome]": em "anexos" use esse N. Vários documentos = uma despesa
+  por documento, cada uma com o seu N (valor e fornecedor lidos daquele arquivo). O mesmo arquivo só vai em duas
+  despesas quando o usuário manda dividir a nota.
 - Mesma nota (número e fornecedor) já nos lançamentos do contexto, ou PIX de uma conta em aberto
   igual: NÃO crie outra — use editar_despesa (anexando o comprovante) ou pagar_despesa.
 
@@ -951,6 +960,9 @@ def interpretar(obras: list[dict], mensagem: str, referencia: str | None, arquiv
     por_obra: dict[int, list] = {}
     for acao in acoes_brutas:
         alvo = _obra_do_lancamento(acao, ids) or catalogo.inteiro(acao.get("obra_id"))
+        if not alvo and not obra_id and acao.get("tipo") == "relatorio" and obras and catalogo.sem_acento(
+                str((acao.get("dados") or {}).get("formato") or "")) in ("planilha", "xlsx", "excel", "arquivos", "zip"):
+            alvo = obra_padrao if obra_padrao in ids else obras[0]["id"]   # sai com todas as obras
         por_obra.setdefault(alvo if alvo in ids else obra_id, []).append(acao)
 
     resultado = {"transcricao": transcricao, "obra_id": obra_id,

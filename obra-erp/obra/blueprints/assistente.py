@@ -101,6 +101,26 @@ def testar():
     return jsonify({"provedores": ia_provedores.testar()})
 
 
+@bp.post("/assistente/avaliar")
+@login_obrigatorio
+def avaliar():
+    """Roda casos da bateria de avaliação com a IA de verdade, sem gravar nada (só o gestor).
+
+    Poucos por pedido: cada caso leva alguns segundos e o servidor corta pedidos longos.
+    """
+    from ..services import avaliacao
+    from ..services.bot_telegram import obras_do_usuario
+    usuario = exigir_lancamento()
+    if usuario["papel"] != "gestor":
+        raise ApiErro("Somente o gestor roda a avaliação da IA.", 403)
+    dados = request.get_json(silent=True) or {}
+    if dados.get("listar"):
+        return jsonify({"total": len(avaliacao.CASOS)})
+    indices = [int(i) for i in (dados.get("casos") or [])][:4]
+    obras = obras_do_usuario(usuario["id"], "gestor")
+    return jsonify({"resultados": avaliacao.rodar(indices, obras, quem_recebe.padrao_de(usuario["id"]))})
+
+
 @bp.post("/obras/<int:obra_id>/assistente")
 @login_obrigatorio
 def interpretar(obra_id: int):
